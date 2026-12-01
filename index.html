@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Threshold — Deep Packet Inspection Console</title>
+<meta name="description" content="Threshold: an in-browser deep packet inspection console. Load a .pcap, set blocking rules, and inspect TLS SNI, HTTP Host and DNS traffic locally.">
+<meta property="og:title" content="Threshold — Deep Packet Inspection Console">
+<meta property="og:description" content="Inspect and filter packet captures entirely in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230B0F0E'/%3E%3Crect x='9' y='9' width='14' height='14' transform='rotate(45 16 16)' fill='none' stroke='%23FFB454' stroke-width='2'/%3E%3Crect x='13' y='13' width='6' height='6' transform='rotate(45 16 16)' fill='%23FFB454'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --void: #0B0F0E;
+    --panel: #12181A;
+    --panel-2: #1A2224;
+    --grid-line: rgba(237, 239, 233, 0.06);
+    --border: #263230;
+    --amber: #FFB454;
+    --amber-soft: rgba(255, 180, 84, 0.14);
+    --cyan: #57D9CB;
+    --cyan-soft: rgba(87, 217, 203, 0.12);
+    --red: #FF6B6B;
+    --red-soft: rgba(255, 107, 107, 0.12);
+    --text: #EDEFE9;
+    --text-muted: #8B9490;
+    --text-faint: #576260;
+    --font-display: 'Space Grotesk', sans-serif;
+    --font-body: 'IBM Plex Sans', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background:
+      linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0 / 100% 44px,
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) 0 0 / 44px 100%,
+      var(--void);
+    color: var(--text);
+    font-family: var(--font-body);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: inherit; }
+
+  ::selection { background: var(--amber-soft); color: var(--amber); }
+
+  :focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 0 28px;
+  }
+
+  /* ---------- NAV ---------- */
+  nav.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    backdrop-filter: blur(10px);
+    background: rgba(11, 15, 14, 0.82);
+    border-bottom: 1px solid var(--border);
+  }
+  nav.topbar .wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+  }
+  .brand {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 19px;
+    letter-spacing: 0.02em;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand .mark {
+    width: 20px; height: 20px;
+    border: 1.5px solid var(--amber);
+    position: relative;
+    transform: rotate(45deg);
+    flex-shrink: 0;
+  }
+  .brand .mark::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    background: var(--amber);
+  }
+  .brand .eyebrow-inline {
+    font-family: var(--font-mono);
+    font-weight: 400;
+    font-size: 11px;
+    color: var(--text-faint);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    border-left: 1px solid var(--border);
+    padding-left: 10px;
+    margin-left: 2px;
+  }
+  .navlinks {
+    display: flex;
+    gap: 28px;
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+  .navlinks a { text-decoration: none; transition: color .15s; }
+  .navlinks a:hover { color: var(--text); }
+
+  /* ---------- HERO ---------- */
+  .hero {
+    padding: 84px 0 56px;
+    position: relative;
+  }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 22px;
+  }
+  .eyebrow .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 0 3px var(--cyan-soft);
+  }
+  h1.headline {
+    font-family: var(--font-display);
+    font-size: clamp(36px, 5.4vw, 60px);
+    line-height: 1.05;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0 0 22px;
+    max-width: 780px;
+  }
+  h1.headline em {
+    font-style: normal;
+    color: var(--amber);
+  }
+  .sub {
+    font-size: 17px;
+    color: var(--text-muted);
+    max-width: 560px;
+    margin: 0 0 40px;
+  }
+  .sub code {
+    font-family: var(--font-mono);
+    background: var(--panel-2);
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 14px;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  /* ---------- SIGNATURE: inspection lane ---------- */
+  .lane-frame {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: 10px;
+    padding: 28px 24px 22px;
+    position: relative;
+    overflow: hidden;
+  }
+  .lane-frame::before {
+    content: "LIVE DEMO — SYNTHETIC TRAFFIC";
+    position: absolute;
+    top: 12px; right: 16px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: var(--text-faint);
+  }
+  .lane-title {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    margin-bottom: 18px;
+  }
+  .lane-stage {
+    position: relative;
+    height: 190px;
+  }
+  .lane-track {
+    position: absolute;
+    left: 0; right: 130px;
+    top: 50%;
+    height: 1px;
+    background: var(--border);
+  }
+  .gate {
+    position: absolute;
+    right: 92px;
+    top: 18px;
+    bottom: 18px;
+    width: 46px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .gate .beam {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 2px;
+    left: 50%;
+    background: var(--amber);
+    box-shadow: 0 0 12px 2px var(--amber);
+    animation: sweep 1.8s ease-in-out infinite;
+  }
+  @keyframes sweep {
+    0%, 100% { transform: translateX(-14px); opacity: .35; }
+    50% { transform: translateX(14px); opacity: 1; }
+  }
+  .lane-out {
+    position: absolute;
+    right: 0;
+    width: 84px;
+    height: 62px;
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    gap: 4px;
+  }
+  .lane-out.fwd {
+    top: 14px;
+    background: var(--cyan-soft);
+    border: 1px solid rgba(87,217,203,0.35);
+    color: var(--cyan);
+  }
+  .lane-out.drp {
+    bottom: 14px;
+    background: var(--red-soft);
+    border: 1px solid rgba(255,107,107,0.35);
+    color: var(--red);
+  }
+  .chip {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 5px 9px;
+    border-radius: 4px;
+    white-space: nowrap;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+  .chip.allow { animation: travel-allow 5.2s linear infinite; }
+  .chip.block { animation: travel-block 5.2s linear infinite; }
+  @keyframes travel-allow {
+    0%   { left: -8%;  opacity: 0; }
+    8%   { opacity: 1; }
+    58%  { left: 78%; opacity: 1; border-color: var(--amber); color: var(--amber); }
+    72%  { left: 100%; top: 14%; opacity: 1; border-color: var(--cyan); color: var(--cyan); }
+    88%  { left: 108%; top: 14%; opacity: 0; }
+    100% { left: 108%; top: 14%; opacity: 0; }
+  }
+  @keyframes travel-block {
+    0%   { left: -8%; opacity: 0; }
+    8%   { opacity: 1; }
+    58%  { left: 78%; opacity: 1; border-color: var(--amber); color: var(--amber); }
+    72%  { left: 100%; top: 86%; opacity: 1; border-color: var(--red); color: var(--red); }
+    88%  { left: 108%; top: 86%; opacity: 0; }
+    100% { left: 108%; top: 86%; opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chip.allow, .chip.block, .gate .beam { animation: none !important; }
+  }
+
+  /* ---------- SECTION shells ---------- */
+  section { padding: 64px 0; }
+  section.tight { padding: 40px 0; }
+  .section-head { margin-bottom: 32px; }
+  .section-head .eyebrow { margin-bottom: 12px; }
+  h2.section-title {
+    font-family: var(--font-display);
+    font-size: clamp(26px, 3.4vw, 34px);
+    font-weight: 600;
+    margin: 0 0 10px;
+  }
+  .section-desc {
+    color: var(--text-muted);
+    max-width: 560px;
+    font-size: 15px;
+  }
+
+  /* ---------- CONSOLE ---------- */
+  .console-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  @media (max-width: 800px) { .console-grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: 10px;
+    padding: 22px;
+  }
+  .panel h3 {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    margin: 0 0 18px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel h3 .n {
+    color: var(--amber);
+  }
+
+  .dropzone {
+    border: 1.5px dashed var(--border);
+    border-radius: 8px;
+    padding: 26px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .dropzone:hover, .dropzone.drag {
+    border-color: var(--amber);
+    background: var(--amber-soft);
+  }
+  .dropzone .dz-title { font-size: 14px; margin-bottom: 4px; }
+  .dropzone .dz-sub { font-size: 12.5px; color: var(--text-faint); font-family: var(--font-mono); }
+  input[type="file"] { display: none; }
+
+  .or-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 16px 0;
+    color: var(--text-faint);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .or-row::before, .or-row::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  button {
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 500;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    padding: 11px 16px;
+    cursor: pointer;
+    transition: border-color .15s, background .15s, transform .1s;
+    width: 100%;
+  }
+  button:hover { border-color: var(--text-faint); }
+  button:active { transform: scale(0.99); }
+  button.primary {
+    background: var(--amber);
+    color: #1A1305;
+    border-color: var(--amber);
+    font-weight: 600;
+  }
+  button.primary:hover { background: #ffc178; }
+  button.primary:disabled {
+    background: var(--panel-2);
+    color: var(--text-faint);
+    border-color: var(--border);
+    cursor: not-allowed;
+  }
+  button:disabled { cursor: not-allowed; opacity: .55; }
+
+  .file-status {
+    margin-top: 12px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--text-muted);
+    min-height: 18px;
+  }
+  .file-status.ok { color: var(--cyan); }
+
+  .field-label {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin: 16px 0 8px;
+    display: block;
+  }
+  .field-label:first-child { margin-top: 0; }
+
+  .chip-select {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .app-toggle {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 7px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text-muted);
+    cursor: pointer;
+    user-select: none;
+    transition: all .12s;
+  }
+  .app-toggle:hover { border-color: var(--text-faint); }
+  .app-toggle.active {
+    background: var(--red-soft);
+    border-color: rgba(255,107,107,0.5);
+    color: var(--red);
+  }
+
+  input[type="text"] {
+    width: 100%;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    color: var(--text);
+  }
+  input[type="text"]:focus { border-color: var(--amber); outline: none; }
+  input[type="text"]::placeholder { color: var(--text-faint); }
+
+  .run-row { margin-top: 22px; }
+
+  /* ---------- RESULTS ---------- */
+  #results { display: none; }
+  #results.show { display: block; }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 700px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
+  .stat-card {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: 10px;
+    padding: 18px;
+  }
+  .stat-card .label {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    margin-bottom: 8px;
+  }
+  .stat-card .value {
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 600;
+  }
+  .stat-card.fwd .value { color: var(--cyan); }
+  .stat-card.drp .value { color: var(--red); }
+
+  .breakdown-row {
+    display: grid;
+    grid-template-columns: 120px 1fr 70px;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 0;
+    font-size: 13px;
+  }
+  .breakdown-row .name { font-family: var(--font-mono); font-size: 12.5px; }
+  .bar-track {
+    height: 8px;
+    background: var(--panel-2);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--amber-dim, #8A6636), var(--amber));
+    border-radius: 4px;
+  }
+  .bar-fill.blocked { background: linear-gradient(90deg, #5c2222, var(--red)); }
+  .breakdown-row .pct { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); text-align: right; }
+  .badge-blocked {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--red);
+    border: 1px solid rgba(255,107,107,.4);
+    background: var(--red-soft);
+    padding: 1px 6px;
+    border-radius: 10px;
+    margin-left: 6px;
+  }
+
+  table.domains {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-top: 8px;
+  }
+  table.domains th {
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    font-weight: 400;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  table.domains td {
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--grid-line);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+  }
+  table.domains tr:last-child td { border-bottom: none; }
+  .verdict {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    padding: 2px 8px;
+    border-radius: 10px;
+  }
+  .verdict.allowed { color: var(--cyan); background: var(--cyan-soft); }
+  .verdict.blocked { color: var(--red); background: var(--red-soft); }
+
+  .console-log {
+    background: var(--void);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    max-height: 180px;
+    overflow-y: auto;
+    margin-top: 20px;
+  }
+  .console-log div { margin-bottom: 3px; white-space: pre-wrap; }
+  .console-log .tag { color: var(--amber); }
+
+  .download-row {
+    display: flex;
+    gap: 12px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+  }
+  .download-row button, .download-row a.button {
+    width: auto;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* ---------- HOW IT WORKS ---------- */
+  .steps {
+    display: flex;
+    flex-direction: column;
+  }
+  .step {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    gap: 20px;
+    padding: 20px 0;
+    border-bottom: 1px solid var(--grid-line);
+  }
+  .step:last-child { border-bottom: none; }
+  .step .num {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--amber);
+    padding-top: 2px;
+  }
+  .step h4 {
+    font-family: var(--font-display);
+    font-size: 16px;
+    margin: 0 0 6px;
+    font-weight: 600;
+  }
+  .step p { margin: 0; color: var(--text-muted); font-size: 14px; max-width: 640px; }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 32px 0;
+    color: var(--text-faint);
+    font-size: 13px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  footer .mono { font-family: var(--font-mono); font-size: 12px; }
+
+  @media (max-width: 600px) {
+    .navlinks { display: none; }
+    .lane-frame::before { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <span class="mark"></span>
+      THRESHOLD
+      <span class="eyebrow-inline">DPI Console</span>
+    </div>
+    <div class="navlinks">
+      <a href="#console">Console</a>
+      <a href="#how">How it works</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow"><span class="dot"></span> RUNS ENTIRELY IN YOUR BROWSER — NO UPLOAD, NO SERVER</div>
+    <h1 class="headline">Every packet crosses a <em>threshold</em> before it reaches the wire.</h1>
+    <p class="sub">Threshold inspects captured traffic the way a real DPI engine does: it reads each packet, pulls the TLS SNI or HTTP host out of the handshake, classifies the destination, and decides — forward, or drop. Load a <code>.pcap</code>, or generate one on the spot.</p>
+
+    <div class="lane-frame">
+      <div class="lane-title">Inspection lane — idle preview</div>
+      <div class="lane-stage" id="heroLane">
+        <div class="lane-track"></div>
+        <div class="gate"><div class="beam"></div></div>
+        <div class="lane-out fwd">↗ Forward</div>
+        <div class="lane-out drp">↘ Drop</div>
+        <!-- chips injected by JS -->
+      </div>
+    </div>
+  </div>
+</header>
+
+<section id="console">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="eyebrow"><span class="dot"></span> 01 · THE CONSOLE</div>
+      <h2 class="section-title">Load traffic, set your rules, run the inspection.</h2>
+      <p class="section-desc">Everything below executes locally in JavaScript — the same parsing and classification logic as the Python and C++ builds, including canonical (direction-independent) flow tracking. <strong>One documented difference:</strong> this browser build does not reassemble TLS Client Hellos split across multiple TCP segments (the Python/C++ builds do). A split handshake here is classified as generic HTTPS rather than misidentified.</p>
+    </div>
+
+    <div class="console-grid">
+      <div class="panel">
+        <h3><span class="n">→</span> INPUT</h3>
+
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload a pcap file">
+          <div class="dz-title">Drop a .pcap file here, or click to browse</div>
+          <div class="dz-sub">test_dpi.pcap · output.pcap · my_traffic.pcap</div>
+        </div>
+        <input type="file" id="fileInput" accept=".pcap,.pcapng">
+
+        <div class="or-row">or</div>
+
+        <button id="genBtn">Generate a synthetic capture (16 sites, DNS, HTTP)</button>
+
+        <div class="file-status" id="fileStatus">No capture loaded yet.</div>
+      </div>
+
+      <div class="panel">
+        <h3><span class="n">→</span> BLOCKING RULES</h3>
+
+        <label class="field-label">Block by application (click to toggle)</label>
+        <div class="chip-select" id="appToggles"></div>
+
+        <label class="field-label" for="ipInput">Block by source IP (comma-separated)</label>
+        <input type="text" id="ipInput" placeholder="e.g. 192.168.1.50">
+
+        <label class="field-label" for="domainInput">Block by domain substring (comma-separated)</label>
+        <input type="text" id="domainInput" placeholder="e.g. facebook, doubleclick">
+
+        <div class="run-row">
+          <button class="primary" id="runBtn" disabled>Run inspection</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="results">
+      <div class="stat-grid">
+        <div class="stat-card"><div class="label">Total packets</div><div class="value" id="statTotal">–</div></div>
+        <div class="stat-card"><div class="label">Total bytes</div><div class="value" id="statBytes">–</div></div>
+        <div class="stat-card fwd"><div class="label">Forwarded</div><div class="value" id="statFwd">–</div></div>
+        <div class="stat-card drp"><div class="label">Dropped</div><div class="value" id="statDrp">–</div></div>
+      </div>
+
+      <div class="console-grid">
+        <div class="panel">
+          <h3><span class="n">→</span> APPLICATION BREAKDOWN</h3>
+          <div id="breakdownList"></div>
+        </div>
+        <div class="panel">
+          <h3><span class="n">→</span> DETECTED DOMAINS / SNIS</h3>
+          <table class="domains" id="domainsTable">
+            <thead><tr><th>SNI</th><th>App</th><th>Verdict</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="download-row">
+        <button class="primary" id="downloadBtn" style="width:auto;">⬇ Download filtered capture (.pcap)</button>
+      </div>
+
+      <div class="console-log" id="logPanel"></div>
+    </div>
+  </div>
+</section>
+
+<section id="how" class="tight">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="eyebrow"><span class="dot"></span> 02 · THE PIPELINE</div>
+      <h2 class="section-title">What happens to one packet, in order.</h2>
+      <p class="section-desc">This is a real sequence — each step depends on the one before it, the same way it runs in the Python and C++ builds.</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="num">01</div>
+        <div><h4>Read the capture</h4><p>Parse the 24-byte global header, then walk each 16-byte packet record plus its raw bytes.</p></div>
+      </div>
+      <div class="step">
+        <div class="num">02</div>
+        <div><h4>Parse the headers</h4><p>Ethernet → IPv4 → TCP/UDP. Pull out MACs, IPs, ports, protocol, and where the payload begins.</p></div>
+      </div>
+      <div class="step">
+        <div class="num">03</div>
+        <div><h4>Build the five-tuple</h4><p>Source IP, destination IP, source port, destination port, protocol — this identifies the flow the packet belongs to.</p></div>
+      </div>
+      <div class="step">
+        <div class="num">04</div>
+        <div><h4>Look inside the handshake</h4><p>On port 443, walk the TLS Client Hello's extensions for the Server Name Indication. On port 80, read the HTTP Host header instead.</p></div>
+      </div>
+      <div class="step">
+        <div class="num">05</div>
+        <div><h4>Classify the destination</h4><p>Match the hostname against known patterns — youtube, facebook, tiktok, and more — to assign an application type.</p></div>
+      </div>
+      <div class="step">
+        <div class="num">06</div>
+        <div><h4>Check the rules</h4><p>Is this source IP blocked? This app? Does the hostname match a blocked domain? Any match marks the whole flow.</p></div>
+      </div>
+      <div class="step">
+        <div class="num">07</div>
+        <div><h4>Forward or drop</h4><p>Blocked flows are dropped silently. Everything else is written to the output capture, unmodified.</p></div>
+      </div>
+      <div class="step">
+        <div class="num">08</div>
+        <div><h4>Report</h4><p>Totals, an application breakdown, and every hostname the engine found along the way.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; width:100%;">
+    <span class="mono">THRESHOLD / DPI ENGINE — SIMPLE, SINGLE-THREADED PATH</span>
+    <span>Runs client-side. Your capture never leaves this tab.</span>
+  </div>
+</footer>
+
+<script src="core.js"></script>
+<script src="generator.js"></script>
+<script>
+const {
+  COMMON_APPS, parsePcap, writePcap, RuleManager, runEngine,
+} = DPICore;
+
+/* ============================================================
+   UI WIRING
+   ============================================================ */
+
+let currentPackets = null;
+let currentFilename = "capture";
+let lastResult = null;
+const blockedAppsSelected = new Set();
+
+const fileInput = document.getElementById("fileInput");
+const dropzone = document.getElementById("dropzone");
+const fileStatus = document.getElementById("fileStatus");
+const runBtn = document.getElementById("runBtn");
+const genBtn = document.getElementById("genBtn");
+const appToggles = document.getElementById("appToggles");
+const logPanel = document.getElementById("logPanel");
+
+COMMON_APPS.forEach(app => {
+  const el = document.createElement("div");
+  el.className = "app-toggle";
+  el.textContent = app;
+  el.addEventListener("click", () => {
+    el.classList.toggle("active");
+    if (blockedAppsSelected.has(app)) blockedAppsSelected.delete(app);
+    else blockedAppsSelected.add(app);
+  });
+  appToggles.appendChild(el);
+});
+
+function setFile(packets, name) {
+  currentPackets = packets;
+  currentFilename = name;
+  fileStatus.textContent = `Loaded ${name} — ${packets.length} packets ready to inspect.`;
+  fileStatus.classList.add("ok");
+  runBtn.disabled = false;
+}
+
+dropzone.addEventListener("click", () => fileInput.click());
+dropzone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") fileInput.click(); });
+["dragenter","dragover"].forEach(evt => dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add("drag"); }));
+["dragleave","drop"].forEach(evt => dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove("drag"); }));
+dropzone.addEventListener("drop", (e) => {
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+});
+fileInput.addEventListener("change", (e) => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+function handleFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const packets = parsePcap(reader.result);
+      setFile(packets, file.name);
+    } catch (err) {
+      fileStatus.classList.remove("ok");
+      fileStatus.textContent = `Couldn't read that file: ${err.message}`;
+      runBtn.disabled = true;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+genBtn.addEventListener("click", () => {
+  const packets = generateTestPcap();
+  setFile(packets, "synthetic-capture.pcap");
+});
+
+runBtn.addEventListener("click", () => {
+  if (!currentPackets) return;
+
+  const rules = new RuleManager();
+  blockedAppsSelected.forEach(a => rules.blockedApps.add(a));
+  document.getElementById("ipInput").value.split(",").map(s=>s.trim()).filter(Boolean).forEach(ip => rules.blockedIps.add(ip));
+  document.getElementById("domainInput").value.split(",").map(s=>s.trim().toLowerCase()).filter(Boolean).forEach(d => rules.blockedDomains.push(d));
+
+  const t0 = performance.now();
+  const result = runEngine(currentPackets, rules);
+  const dt = (performance.now() - t0).toFixed(1);
+  lastResult = result;
+  renderResults(result, rules, dt);
+});
+
+function renderResults(result, rules, dt) {
+  const { stats, appBreakdown, detectedDomains } = result;
+  document.getElementById("results").classList.add("show");
+  document.getElementById("statTotal").textContent = stats.totalPackets;
+  document.getElementById("statBytes").textContent = stats.totalBytes.toLocaleString();
+  document.getElementById("statFwd").textContent = stats.forwarded;
+  document.getElementById("statDrp").textContent = stats.dropped;
+
+  const bList = document.getElementById("breakdownList");
+  bList.innerHTML = "";
+  appBreakdown.forEach(row => {
+    const div = document.createElement("div");
+    div.className = "breakdown-row";
+    div.innerHTML = `
+      <div class="name">${row.app}${row.blocked ? '<span class="badge-blocked">BLOCKED</span>' : ''}</div>
+      <div class="bar-track"><div class="bar-fill ${row.blocked ? 'blocked' : ''}" style="width:${row.percent}%"></div></div>
+      <div class="pct">${row.percent}%</div>
+    `;
+    bList.appendChild(div);
+  });
+
+  const tbody = document.querySelector("#domainsTable tbody");
+  tbody.innerHTML = "";
+  if (detectedDomains.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="3" style="color:var(--text-faint);">No SNIs or Host headers found in this capture.</td></tr>`;
+  }
+  detectedDomains.forEach(d => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${d.sni}</td><td>${d.appType}</td><td><span class="verdict ${d.blocked ? 'blocked':'allowed'}">${d.blocked ? 'BLOCKED':'ALLOWED'}</span></td>`;
+    tbody.appendChild(tr);
+  });
+
+  logPanel.innerHTML = "";
+  const lines = [
+    `[Reader] Processed ${stats.totalPackets} packets from ${currentFilename} in ${dt}ms`,
+    `[Rules] ${rules.blockedApps.size} app rule(s), ${rules.blockedIps.size} IP rule(s), ${rules.blockedDomains.length} domain rule(s) active`,
+    `[Engine] ${stats.forwarded} forwarded, ${stats.dropped} dropped`,
+  ];
+  lines.forEach(l => { const d = document.createElement("div"); d.textContent = l; logPanel.appendChild(d); });
+
+  document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+document.getElementById("downloadBtn").addEventListener("click", () => {
+  if (!lastResult) return;
+  const buf = writePcap(lastResult.forwardedPackets);
+  const blob = new Blob([buf], { type: "application/vnd.tcpdump.pcap" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `filtered_${currentFilename.replace(/\.[^.]+$/, "")}.pcap`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+
+/* ---------- hero idle animation chips ---------- */
+(function heroLane() {
+  const stage = document.getElementById("heroLane");
+  const demoApps = ["YouTube","Google","TikTok","GitHub","Facebook","Netflix","DNS","Twitter"];
+  const blockedSet = new Set(["YouTube","TikTok","Facebook"]);
+  demoApps.forEach((app, i) => {
+    const chip = document.createElement("div");
+    const blocked = blockedSet.has(app);
+    chip.className = `chip ${blocked ? "block" : "allow"}`;
+    chip.textContent = app;
+    chip.style.animationDelay = `${i * 0.65}s`;
+    stage.appendChild(chip);
+  });
+})();
+</script>
+</body>
+</html>

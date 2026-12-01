@@ -1,0 +1,58 @@
+name: CI
+
+# Runs the full test suite for all three builds (Python, C++, JS) on every
+# push and pull request. This file has been written carefully and each step
+# was verified locally in the development sandbox, but has NOT been run on
+# actual GitHub Actions infrastructure (no network access to push/trigger it
+# from this environment) — treat it as "should work, verify on first push"
+# rather than "battle-tested."
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: pip install pytest
+      - name: Run Python test suite
+        run: pytest tests/test_python.py -v
+      - name: Smoke test the CLI end-to-end
+        run: |
+          python3 generate_test_pcap.py
+          python3 dpi_engine.py test_dpi.pcap output.pcap --block-app YouTube --block-domain facebook
+          python3 dpi_engine.py --version
+
+  cpp-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build engine
+        run: g++ -std=c++17 -O2 -Wall -pthread -o dpi_engine dpi_engine.cpp
+      - name: Build and run C++ test suite
+        run: |
+          g++ -std=c++17 -O2 -pthread -o tests/test_cpp tests/test_cpp.cpp
+          ./tests/test_cpp
+      - name: Smoke test the CLI end-to-end
+        run: |
+          python3 generate_test_pcap.py
+          ./dpi_engine test_dpi.pcap output.pcap --block-app YouTube --block-domain facebook --threads 4
+          ./dpi_engine --version
+
+  js-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run JS core engine test suite
+        run: node tests/test_js.js

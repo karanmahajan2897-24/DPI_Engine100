@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dpi-engine"
+version = "1.1.0"
+description = "A deep packet inspection engine for PCAP analysis, SNI-based classification, and rule-based filtering."
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+authors = [{ name = "DPI Engine contributors" }]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Topic :: System :: Networking :: Monitoring",
+    "Programming Language :: Python :: 3",
+]
+
+# No third-party runtime dependencies — standard library only, on purpose.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+dpi-engine = "dpi_engine:main"
+
+[tool.setuptools]
+py-modules = ["dpi_engine"]
